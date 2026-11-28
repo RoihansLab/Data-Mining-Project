@@ -12,7 +12,7 @@
 
 - **Data:** 4.458 komentar dari 6 video YouTube (2 berbahasa Indonesia, 4 berbahasa Inggris), dibersihkan menjadi **3.935 komentar**.
 - **Label:** setiap komentar diberi satu dari 3 label, yaitu **positif**, **negatif**, atau **perlu ditinjau**.
-- **Pelabel:** 449 komentar dilabeli **manusia**, sisanya (3.486) dilabeli **Claude Opus 5.5**. Kualitas label Claude diuji terhadap manusia: **kappa 0,506** (kesepakatan sedang).
+- **Pelabel:** 449 komentar dilabeli **manusia**, sisanya (3.486) dilabeli **Claude Opus 5.5**. Kualitas label Claude diuji terhadap manusia: **kappa 0,506** (kesepakatan sedang) pada 99 label uji buta. Uji tambahan pada 300 label buta dari Rafa dan Roi menunjukkan label Claude sama dengan label manusia pada **82%** komentar.
 - **Temuan utama:** dari komentar yang bersikap jelas, **58,9% khawatir atau menolak** dan 41,1% optimis.
 
 ---
@@ -145,6 +145,20 @@ Setiap komentar diberi salah satu dari **3 label** berdasarkan **sikap penulis t
 
 Versi akhir (v8) dipilih karena paling cocok dengan label manusia, **bukan berdasarkan skor model**. Karena v8 dipilih dan diuji pada 99 komentar yang sama, kappa 0,506 kemungkinan sedikit lebih tinggi daripada kecocokan pada komentar baru.
 
+**Uji validasi tambahan (300 label buta).** Setelah label final selesai, 300 komentar berlabel Claude diambil acak (bertingkat per label dan bahasa, `random_state = 42`) dan dilabeli ulang secara buta oleh **Rafa (150)** dan **Roi (150)**, tanpa tumpang tindih dan tanpa melihat label Claude. Label ini **tidak pernah dipakai untuk menyusun atau memilih panduan**, sehingga menjadi uji yang benar-benar baru.
+
+| Dibandingkan dengan label manusia | Jumlah | Macro-F1 | Akurasi | Kappa |
+|---|---|---|---|---|
+| Rafa | 150 | 0,799 | 0,820 | 0,695 |
+| Roi (versi ulang) | 150 | 0,796 | 0,827 | 0,706 |
+| **300 label baru** | 300 | **0,797** | **0,823** | **0,700** |
+| Gabungan dengan 99 label pelabel 2 | 399 | 0,768 | 0,794 | 0,650 |
+
+- Pada komentar baru, kecocokan label Claude dengan manusia **lebih tinggi** (kappa 0,700, kesepakatan *substantial*) daripada pada 99 komentar awal (0,506). Kekhawatiran bahwa kappa 0,506 terlalu optimis tidak terbukti.
+- Ketidakcocokan terbanyak tetap di batas antara *perlu ditinjau* dan sikap yang jelas.
+- Label final dataset **tidak diganti**. Penggantian 300 label (53 label berubah) sudah diuji di notebook klasifikasi Bab 13.8 dan tidak menaikkan skor model.
+- Angka kappa di tabel ini dihitung terpisah dari notebook, memakai cara yang sama dengan Bab 5.3. File labelnya ada di [`datasets/label_manual_tambahan/`](../../datasets/label_manual_tambahan/).
+
 ---
 
 ## 🎯 Hasil Akhir
@@ -175,7 +189,7 @@ Bayangkan memetik **durian matang** di kebun. Di kebun ada 10 yang matang, kamu 
 - **Recall**: dari yang matang di kebun, berapa yang berhasil kamu petik? → 6 dari 10 = **60%**
 - **F1-score**: nilai gabungan keduanya, tidak bisa curang dengan bagus di satu sisi saja.
 - **Macro-F1**: rata-rata F1 dari ketiga label, dengan setiap label dianggap sama penting. Ini ukuran utama di proyek ini.
-- **Kappa**: seberapa sering dua pelabel sepakat setelah dikurangi kesepakatan yang terjadi karena kebetulan (0 = asal tebak, 1 = sempurna; 0,41–0,60 = sedang).
+- **Kappa**: seberapa sering dua pelabel sepakat setelah dikurangi kesepakatan yang terjadi karena kebetulan (0 = asal tebak, 1 = sempurna; 0,41–0,60 = sedang; 0,61–0,80 = *substantial*).
 
 ---
 
@@ -191,6 +205,7 @@ Bayangkan memetik **durian matang** di kebun. Di kebun ada 10 yang matang, kamu 
 | `../../datasets/label_manual_299.csv` | 299 label manual (pelabel 1 dan pelabel 2), dipakai untuk uji kualitas label (Bab 5.3) |
 | `../../datasets/label_manual_300.xlsx` | lembar pelabelan manual beserta sheet **Panduan** pelabelan |
 | `../../datasets/youtube_comments_label_claude*.csv` | label Claude per versi panduan (v1, v2, v3, v6, v7, v8); v8 adalah versi akhir (Bab 5.3) |
+| `../../datasets/label_manual_tambahan/` | 300 label buta tambahan: `label_manual_rafa.xlsx` (150), `label_manual_roi.xlsx` (150, versi ulang yang dipakai), dan `label_manual_roi_versi1.xlsx` (pelabelan pertama Roi, sebagai arsip). Kolom `ID` = nomor baris di `youtube_comments_label_final.csv` |
 
 ---
 
@@ -203,9 +218,8 @@ Bayangkan memetik **durian matang** di kebun. Di kebun ada 10 yang matang, kamu 
 
 ## ⚠️ Keterbatasan (Jujur Saja)
 
-- Sebagian besar label (sekitar 89%) dibuat oleh AI, dengan kecocokan **sedang** terhadap manusia (kappa 0,506). Persentase di atas adalah **perkiraan**, bukan angka pasti.
-- Versi panduan akhir (v8) dipilih dan diuji pada 99 label manusia yang sama, sehingga kappa 0,506 kemungkinan sedikit lebih tinggi daripada kecocokan pada data baru.
-- Label manual dibuat sebelum panduan final dipertegas, dan setiap komentar manual hanya dilabeli satu orang, jadi kesepakatan antarmanusia belum diukur.
+- Sebagian besar label (sekitar 89%) dibuat oleh AI, dengan kecocokan **sedang** terhadap manusia pada 99 label awal (kappa 0,506) dan **substantial** pada 300 label buta tambahan (kappa 0,700). Persentase di atas adalah **perkiraan**, bukan angka pasti.
+- Label manual awal dibuat sebelum panduan final dipertegas, dan setiap komentar manual hanya dilabeli satu orang (termasuk 300 label tambahan), jadi kesepakatan antarmanusia belum diukur.
 - Komentar yang sangat panjang hanya dibaca sekitar 400–450 karakter pertamanya oleh Claude, dan pelabelan lewat chat tidak bisa diulang persis.
 - Komentar diambil dengan urutan "paling populer", sehingga komentar yang banyak di-*like* lebih terwakili.
 - Data hanya dari 6 video yang dipilih secara purposif (studi kasus), jadi hasilnya belum tentu mewakili seluruh pengguna internet.
@@ -215,4 +229,4 @@ Bayangkan memetik **durian matang** di kebun. Di kebun ada 10 yang matang, kamu 
 
 ---
 
-➡️ **Tahap berikutnya:** data berlabel ini dipakai di notebook [`classification_modeling.ipynb`](../Classification/classification_modeling.ipynb), mulai **Bab 6 (Text Preprocessing)** sampai **Bab 14 (Kesimpulan)**. Di sana, 9 kombinasi fitur dan algoritma dibandingkan secara adil (semua model diseimbangkan, tanpa kebocoran data), dan model akhirnya adalah **SVM linear + e5-large** (macro-F1 data uji 0,640, akurasi 0,716).
+➡️ **Tahap berikutnya:** data berlabel ini dipakai di notebook [`classification_modeling.ipynb`](../Classification/classification_modeling.ipynb), mulai **Bab 6 (Text Preprocessing)** sampai **Bab 14 (Kesimpulan)**. Di sana, 9 kombinasi fitur dan algoritma ditambah 4 ensemble dibandingkan secara adil (semua model diseimbangkan, tanpa kebocoran data), dan model akhirnya adalah **SVM linear + e5-large** (macro-F1 data uji 0,640, akurasi 0,716).
