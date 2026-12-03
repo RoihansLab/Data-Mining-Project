@@ -229,4 +229,4 @@ Bayangkan memetik **durian matang** di kebun. Di kebun ada 10 yang matang, kamu 
 
 ---
 
-➡️ **Tahap berikutnya:** data berlabel ini dipakai di notebook [`classification_modeling.ipynb`](../Classification/classification_modeling.ipynb), mulai **Bab 6 (Text Preprocessing)** sampai **Bab 14 (Kesimpulan)**. Di sana, 9 kombinasi fitur dan algoritma ditambah 4 ensemble dibandingkan secara adil (semua model diseimbangkan, tanpa kebocoran data), dan model akhirnya adalah **SVM linear + e5-large** (macro-F1 data uji 0,640, akurasi 0,716).
+➡️ **Tahap berikutnya:** data berlabel ini dipakai di notebook [`classification_modeling.ipynb`](../Classification/classification_modeling.ipynb), mulai **Bab 6 (Text Preprocessing)** sampai **Bab 14 (Kesimpulan)**. Di sana, 9 kombinasi fitur dan algoritma ditambah 4 ensemble dibandingkan secara adil (semua model diseimbangkan, tanpa kebocoran data), dan model akhirnya adalah **SVM linear + Qwen3-Embedding-4B** (macro-F1 data uji 0,718, akurasi 0,770; Bab 14).

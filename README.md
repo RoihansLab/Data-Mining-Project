@@ -8,7 +8,7 @@ Setiap kelompok mengerjakan **satu proyek penelitian** dari data yang dikumpulka
 
 | Proyek | Deskripsi |
 |---|---|
-| [`youtube_comment_sentiment/`](youtube_comment_sentiment/) | Analisis sikap publik terhadap AI yang menggantikan pekerjaan berdasarkan komentar YouTube: persiapan data, pelabelan (manusia dan Claude Opus 5.5), perbandingan 9 kombinasi fitur dan algoritma ditambah 4 ensemble, serta evaluasi model akhir (**e5-large + SVM linear**) |
+| [`youtube_comment_sentiment/`](youtube_comment_sentiment/) | Analisis sikap publik terhadap AI yang menggantikan pekerjaan berdasarkan komentar YouTube: persiapan data, pelabelan (manusia dan Claude Opus 5.5), perbandingan 9 kombinasi fitur dan algoritma ditambah 4 ensemble, representasi lanjutan dengan embedding berbasis LLM, serta evaluasi model akhir (**Qwen3-Embedding-4B + SVM linear**, macro-F1 uji 0,718) |
 
 ## Data
 

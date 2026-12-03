@@ -10,10 +10,10 @@
 ## 💡 Ringkasan Singkat
 
 - **Pertanyaan:** model mana yang paling bisa diandalkan untuk menebak sikap komentar YouTube secara otomatis?
-- **Yang dibandingkan:** 13 model, yaitu 4 algoritma (SVM, Naive Bayes, Logistic Regression, KNN) × 2 cara mengubah teks jadi angka (e5-large dan TF-IDF), 1 model *deep learning* (XLM-RoBERTa), dan 4 ensemble (beda algoritma dan beda embedding).
-- **Jawaban:** **SVM linear + e5-large** sebagai model akhir. Model ini terbaik di antara model tunggal, paling sedikit menghafal di antara model yang skornya tinggi, dan cukup memakai 1 model embedding.
-- **Nilai akhir di data uji:** macro-F1 **0,640** dan akurasi **0,716**.
-- **Temuan tambahan:** ensemble 4 embedding (*SVM + e5 + e5-instruct + bge-m3 + Qwen3*) mencapai skor tertinggi (macro-F1 CV 0,679, data uji 0,655), tetapi keunggulannya di data uji tidak signifikan (McNemar p = 0,75). Mengganti 300 label Claude dengan label manual Rafa dan Roi juga tidak menaikkan skor (macro-F1 uji 0,640 → 0,638).
+- **Yang dibandingkan:** 13 model awal, yaitu 4 algoritma (SVM, Naive Bayes, Logistic Regression, KNN) × 2 cara mengubah teks jadi angka (e5-large dan TF-IDF), 1 model *deep learning* (XLM-RoBERTa), dan 4 ensemble; lalu di Bab 14 ditambah embedding yang lebih besar (Qwen3-Embedding-4B), *fine-tune* e5-large, ensemble peluang, dan atur ambang.
+- **Jawaban:** **SVM linear + Qwen3-Embedding-4B** sebagai model akhir (Bab 14). Performanya tertinggi menurut CV, tetap *good fit*, paling stabil di video baru di antara model tunggal, dan cukup memakai 1 model embedding tanpa pelatihan ulang.
+- **Nilai akhir di data uji:** macro-F1 **0,718** dan akurasi **0,770**, lebih baik secara signifikan daripada model tahap pertama SVM + e5 (macro-F1 0,640; McNemar p = 0,001).
+- **Temuan tahap pertama:** ensemble 4 embedding (*SVM + e5 + e5-instruct + bge-m3 + Qwen3*) mencapai skor tertinggi (macro-F1 CV 0,679, data uji 0,655), tetapi keunggulannya di data uji tidak signifikan (McNemar p = 0,75). Mengganti 300 label Claude dengan label manual Rafa dan Roi juga tidak menaikkan skor (macro-F1 uji 0,640 → 0,638).
 
 ---
 
@@ -22,6 +22,7 @@
 ```
 📄 Data berlabel → 🧹 Text preprocessing → ✂️ Pembagian data → 🔢 e5-large & TF-IDF
 → 🤖 9 model (5-fold CV) → 🎯 Bayesian Search → 🧩 4 ensemble → ⚖️ Perbandingan 13 model → 📊 Evaluasi di data uji
+→ 🚀 Representasi lanjutan (Qwen3-Embedding-4B, fine-tuning, ensemble peluang) → 🏁 Model akhir
 ```
 
 | Bab | Tahap | Isi |
@@ -35,7 +36,8 @@
 | 11 | Deep Learning | *fine-tuning* **XLM-RoBERTa-large** dengan 5-fold CV yang sama |
 | 12 | Perbandingan Model | performa, good fit, robustness (uji lintas video), grafik, uji McNemar, dan model terpilih |
 | 13 | Evaluasi di Data Uji | laporan model akhir, confusion matrix, rentang bootstrap, skor per bahasa, skor pada label manusia, contoh kesalahan, menyimpan model, perbandingan dengan ensemble terbaik (13.7), dan percobaan +300 label manual (13.8) |
-| 14 | Kesimpulan | jawaban rumusan masalah, makna untuk otomatisasi, keterbatasan, dan saran |
+| 14 | Representasi Lanjutan | Qwen3-Embedding-4B (sendiri dan sebagai embedding kelima), *fine-tune* e5-large, ensemble peluang, atur ambang, tiga kriteria, dan analisis model akhir baru di data uji |
+| 15 | Kesimpulan | jawaban rumusan masalah, makna untuk otomatisasi, keterbatasan, dan saran |
 
 ---
 
@@ -109,15 +111,60 @@ Model dipilih berdasarkan tiga kriteria dari rumusan masalah:
 - **SMOTE tidak membantu.** Naive Bayes dan KNN dengan SMOTE tetap paling rendah, karena data sintetis di ruang berdimensi tinggi tidak mirip komentar asli.
 - **Uji McNemar:** SVM + e5 lebih sering benar secara signifikan daripada semua model tunggal (p < 0,001), termasuk Logistic Regression + e5 (166 vs 94 komentar). Satu-satunya model yang lebih sering benar daripada SVM + e5 adalah ensemble gabungan fitur (212 vs 145, p < 0,001). Soft voting setara (p = 0,26).
 
-**Kenapa model akhir tetap SVM + e5, bukan ensemble gabungan fitur?**
+**Kenapa tahap pertama memilih SVM + e5, bukan ensemble gabungan fitur?**
 1. **Lebih sederhana untuk otomatisasi.** SVM + e5 hanya butuh 1 model embedding, sedangkan ensemble butuh 4 model embedding yang semuanya harus dijalankan untuk setiap komentar baru.
 2. **Keunggulan ensemble tidak terbukti di data uji** (macro-F1 0,655 vs 0,640, McNemar p = 0,75), hampir seluruhnya berasal dari komentar berbahasa Inggris, dan tidak terlihat pada komentar berlabel manusia (0,600 vs 0,612).
 
 ---
 
-## 🎯 Hasil Model Akhir
+## 🚀 Representasi Lanjutan dan Model Akhir (Bab 14)
 
-**Model akhir: SVM linear + e5-large** (`C = 0,584`, `class_weight="balanced"`)
+Analisis kesalahan dan *learning curve* menunjukkan bahwa keterbatasan utama SVM + e5 ada pada representasi teks. Karena itu, empat cara memperkuat representasi diuji dengan data dan label yang sama. Semua pilihan memakai 5-fold CV yang sama di data latih; data uji dipakai sekali di akhir.
+
+| Model | CV | Selisih latih–CV | Lintas video | Uji | F1 neg / tinjau / pos | McNemar uji vs SVM + e5 |
+|---|---|---|---|---|---|---|
+| **SVM + Qwen3-Embedding-4B (model akhir)** | **0,736** | 0,106 | 0,656 | 0,718 | 0,702 / 0,844 / 0,607 | 101 vs 59, **p = 0,001** |
+| SVM + gabungan 5 embedding (4 lama + Qwen3-4B) | 0,727 | 0,135 | **0,672** | 0,713 | 0,701 / 0,848 / 0,590 | 82 vs 42, p < 0,001 |
+| Ensemble peluang: fine-tune e5 + gabungan 5 embedding | 0,724 | – | – | **0,734** | 0,740 / 0,860 / 0,602 | 88 vs 29, p < 0,001 |
+| Ensemble peluang: fine-tune e5 + gabungan 4 embedding | 0,703 | – | – | 0,723 | 0,723 / 0,854 / 0,591 | 81 vs 31, p < 0,001 |
+| Fine-tune e5-large (256 token) | 0,696 | – | – | 0,713 | 0,708 / 0,837 / 0,593 | 90 vs 53, p = 0,002 |
+| SVM + gabungan 4 embedding (Bab 10.3) | 0,678 | 0,119 | 0,616 | 0,655 | 0,628 / 0,827 / 0,511 | 45 vs 41, p = 0,75 |
+| SVM + e5 (tahap pertama) | 0,648 | 0,102 | 0,586 | 0,640 | 0,608 / 0,828 / 0,485 | – |
+
+*"–" = tidak dihitung: model fine-tune tidak diuji lintas video karena butuh 6 pelatihan tambahan. Mengatur ambang keputusan tiap kelas tidak membantu dan tidak dicantumkan.*
+
+**Kenapa SVM + Qwen3-Embedding-4B dipilih:**
+1. **Performa tertinggi menurut CV** (0,736). Data uji tidak dipakai untuk memilih.
+2. **Tetap *good fit*:** selisih latih–CV 0,106, hampir sama dengan SVM + e5 (0,102). Gabungan 5 embedding lebih banyak menghafal (0,135).
+3. **Lebih *robust*:** lintas video naik dari 0,586 menjadi 0,656 dan lebih tinggi di 5 dari 6 video.
+4. **Lebih baik secara signifikan di data uji** (McNemar p = 0,001); rentang bootstrap 95%-nya (0,683–0,750) tidak tumpang tindih dengan SVM + e5 (0,603–0,676).
+5. **Sederhana:** satu model embedding tanpa pelatihan ulang. Ensemble peluang punya skor uji tertinggi (0,734), tetapi CV-nya lebih rendah, sehingga tidak dipilih.
+
+**Model akhir: SVM linear + Qwen3-Embedding-4B** (`C = 1,850`, `class_weight="balanced"`), dengan instruksi tugas di depan setiap komentar. Hasil rinci model akhir di data uji (Bab 14.10):
+
+| Kelas | Precision | Recall | F1 |
+|---|---|---|---|
+| Negatif (188) | 0,702 | 0,702 | 0,702 |
+| Perlu ditinjau (467) | 0,852 | 0,837 | 0,844 |
+| Positif (131) | 0,590 | 0,626 | 0,607 |
+| **Macro / akurasi** | **0,715** | **0,722** | **0,718 / 0,770** |
+
+| Kelompok uji | SVM + e5 | **SVM + Qwen3-4B** |
+|---|---|---|
+| Bahasa Indonesia (276) | 0,659 | **0,724** |
+| Bahasa Inggris (510) | 0,618 | **0,709** |
+| Label Claude (696) | 0,644 | **0,737** |
+| Label manusia (90) | **0,612** | 0,582 |
+
+- **Stabil:** pada 30 pembagian acak, macro-F1 uji SVM + Qwen3-4B 0,726 ± 0,016 (min 0,697, maks 0,767) dan selalu lebih tinggi daripada SVM + e5 (0,648 ± 0,020) di 30 dari 30 pembagian.
+- Salah tebak antara sikap yang berlawanan (negatif ↔ positif) berkurang dari 65 menjadi 37 komentar, dan tebakan positif yang benar naik dari 64 menjadi 82.
+- Pada 90 komentar berlabel manusia, skornya sedikit lebih rendah daripada SVM + e5. Jumlahnya kecil, tetapi sebagian kenaikan kemungkinan berasal dari makin miripnya model dengan cara Claude melabeli (lihat Keterbatasan).
+
+---
+
+## 🎯 Hasil Model Tahap Pertama (SVM + e5, Bab 13)
+
+**Model tahap pertama: SVM linear + e5-large** (`C = 0,584`, `class_weight="balanced"`), terpilih di antara 13 model awal sebelum Bab 14.
 
 | Metrik di data uji (786 komentar) | Nilai |
 |---|---|
@@ -180,8 +227,9 @@ Semua perubahan kecil dan masih di dalam rentang bootstrap, sehingga **dataset t
 
 | Berkas | Isi |
 |---|---|
-| `classification_modeling.ipynb` | notebook utama: Bab 1 dan 6–14 |
-| `model_svm_e5_large.pkl` | model SVM akhir, **dibuat oleh notebook** (Bab 13.6) |
+| `classification_modeling.ipynb` | notebook utama: Bab 1 dan 6–15 |
+| `model_svm_qwen3_embedding_4b.pkl` | model akhir (SVM + Qwen3-Embedding-4B), **dibuat oleh notebook** (Bab 14.10) |
+| `model_svm_e5_large.pkl` | model tahap pertama (SVM + e5), **dibuat oleh notebook** (Bab 13.6) |
 | `hasil_xlm_cv/` | tebakan XLM-RoBERTa dari run terakhir: `fold_0–4.csv` (5-fold CV, Bab 11) dan `video_0–5.csv` (uji lintas video, Bab 12.2), disalin dari Google Drive. Penjelasan kolom dan cara memakainya ada di [`hasil_xlm_cv/README.md`](hasil_xlm_cv/README.md) |
 
 Saat dijalankan, notebook menyimpan tebakan XLM-RoBERTa untuk setiap fold dan setiap video di Google Drive (`MyDrive/hasil_xlm_cv`), sehingga notebook bisa dijalankan ulang tanpa melatih XLM-RoBERTa dari awal. Supaya angka XLM-RoBERTa sama persis dengan hasil di README ini, salin isi folder `hasil_xlm_cv/` ke `MyDrive/hasil_xlm_cv` sebelum menjalankan notebook. Jika folder itu kosong, XLM-RoBERTa dilatih ulang dan hasilnya bisa sedikit berbeda (lihat Keterbatasan).
@@ -190,19 +238,24 @@ Saat dijalankan, notebook menyimpan tebakan XLM-RoBERTa untuk setiap fold dan se
 
 ## 🧪 Cara Memakai Model Akhir
 
-`model_svm_e5_large.pkl` hanya berisi model SVM. Komentar baru harus diubah dulu menjadi angka dengan **e5-large**, dengan cara yang sama seperti saat pelatihan: diberi awalan `"query: "` dan `normalize_embeddings=True`.
+`model_svm_qwen3_embedding_4b.pkl` hanya berisi model SVM. Komentar baru harus diubah dulu menjadi angka dengan **Qwen3-Embedding-4B**, dengan cara yang sama seperti saat pelatihan: instruksi tugas yang sama dan `normalize_embeddings=True`. Butuh GPU dengan memori sekitar 8 GB.
 
 ```python
 import joblib
 from sentence_transformers import SentenceTransformer
 
-e5 = SentenceTransformer("intfloat/multilingual-e5-large")
-svm = joblib.load("model_svm_e5_large.pkl")
+TUGAS = ("Classify the stance of a YouTube comment toward artificial intelligence replacing human jobs "
+         "as positive, negative, or unclear")
+qwen = SentenceTransformer("Qwen/Qwen3-Embedding-4B", model_kwargs={"torch_dtype": "float16"})
+qwen.max_seq_length = 512
+svm = joblib.load("model_svm_qwen3_embedding_4b.pkl")
 
 komentar = ["Takut banget kerjaan gue diambil AI", "AI cuma alat, yang penting kita terus belajar"]
-angka = e5.encode(["query: " + k for k in komentar], normalize_embeddings=True)
+angka = qwen.encode(komentar, prompt=f"Instruct: {TUGAS}\nQuery: ", normalize_embeddings=True)
 print(svm.predict(angka))
 ```
+
+Model tahap pertama (`model_svm_e5_large.pkl`) dipakai dengan e5-large: setiap komentar diberi awalan `"query: "` lalu diubah dengan `SentenceTransformer("intfloat/multilingual-e5-large")` dan `normalize_embeddings=True`.
 
 Hasilnya berupa label untuk setiap komentar: `positif`, `negatif`, atau `perlu ditinjau`.
 
@@ -221,6 +274,7 @@ Model disimpan dengan scikit-learn di Google Colab. Jika muncul peringatan versi
    - embedding tambahan untuk ensemble (e5-large-instruct, bge-m3, Qwen3): sekitar 5–10 menit, termasuk mengunduh model (total sekitar 5 GB)
    - ensemble dan percobaan label manual (Bab 10.3, 12, 13.7, 13.8): sekitar 10–15 menit
    - XLM-RoBERTa: sekitar 5 menit per pelatihan, atau sekitar 1 jam untuk 5-fold CV dan uji lintas video jika belum ada hasil tersimpan di Drive
+   - Bab 14 (representasi lanjutan): sekitar 10–15 menit jika embedding dan hasil *fine-tune* sudah tersimpan di `MyDrive/classification_peningkatan`; jika belum, sekitar 2–2,5 jam di GPU T4 (Qwen3-Embedding-4B dan *fine-tune* e5-large). Bab 14 berdiri sendiri, jadi bisa dijalankan tanpa menjalankan ulang Bab 1–13
 4. Qwen3-Embedding butuh `transformers` versi 4.51 ke atas. Jika muncul error saat memuatnya, jalankan `%pip install -U transformers`, lalu *Restart session* dan jalankan ulang dari awal.
 5. Label manual tambahan untuk Bab 13.8 dibaca langsung dari [`datasets/label_manual_tambahan/`](../../datasets/label_manual_tambahan/) di GitHub.
 
@@ -235,3 +289,6 @@ Model disimpan dengan scikit-learn di Google Colab. Jika muncul peringatan versi
 - Pada ensemble, hanya gabungan fitur yang dicari pengaturannya dengan Bayesian Search. Soft voting memakai pengaturan standar (`C=1`), dan ensemble beda algoritma memakai pengaturan terbaik setiap anggotanya.
 - Hasil *fine-tuning* XLM-RoBERTa sedikit bervariasi antar-run meskipun *seed* sudah dikunci (42), karena perhitungan GPU (fp16) tidak sepenuhnya deterministik dan versi *library* di Google Colab bisa berubah. Run sebelumnya menghasilkan macro-F1 CV 0,632 dan lintas video 0,558, sedangkan run terakhir 0,635 dan 0,562. Perbedaan ini kecil dan tidak mengubah urutan model maupun kesimpulan.
 - Uji McNemar dihitung dari tebakan cross-validation, sehingga sedikit kurang ketat daripada uji pada satu data uji yang sama.
+- Di Bab 14, Bayesian Search untuk Qwen3-4B dan gabungan 5 embedding memakai 30 percobaan, dan model *fine-tune* serta ensemble peluang tidak diuji lintas video.
+- Pada 90 komentar uji berlabel manusia, model akhir mencapai macro-F1 0,582, lebih rendah daripada pada label Claude (0,737) dan sedikit di bawah SVM + e5 (0,612).
+- Model akhir dipilih setelah membandingkan banyak kandidat. Data uji tidak dipakai untuk memilih, dan keunggulan Qwen3-4B cukup besar (CV +0,088, McNemar uji p = 0,001), sehingga kecil kemungkinan keunggulannya hanya kebetulan.
